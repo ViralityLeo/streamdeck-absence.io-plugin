@@ -17,9 +17,8 @@
   ],
   "author": "cajigas.es",
   "license": "MIT",
-  "dependencies": {},
   "devDependencies": {
-    "@elgato/cli": "^1.7.0",
-    "sharp": "^0.34.5"
+    "@elgato/cli": "^1.10.7",
+    "sharp": "^0.35.6"
   }
 }
