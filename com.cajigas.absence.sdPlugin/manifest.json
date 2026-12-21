@@ -10,7 +10,7 @@
   "CodePath": "index.html",
   "Description": "Plugin to manage your absence.io time tracking from your StreamDeck",
   "URL": "https://cajigas.es",
-  "SDKVersion": 2,
+  "SDKVersion": 3,
   "Software": {
     "MinimumVersion": "6.9"
   },

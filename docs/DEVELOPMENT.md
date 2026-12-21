@@ -601,42 +601,37 @@ Follow Semantic Versioning (semver):
 - **Minor**: New features (backwards compatible)
 - **Patch**: Bug fixes
 
-Update in 3 places:
-1. `package.json`: `"version": "1.0.0"`
-2. `com.cajigas.absence.sdPlugin/manifest.json`: `"Version": "1.0.0.0"`
-3. `com.cajigas.absence.sdPlugin/package.json`: `"version": "1.0.0"`
+Use the root `package.json` as the release version. For example, to prepare version `1.0.1`:
+
+```bash
+npm version 1.0.1 --no-git-tag-version
+npm --prefix com.cajigas.absence.sdPlugin version 1.0.1 --no-git-tag-version
+```
+
+The first command also updates the root `package-lock.json`. Set `Version` in
+`com.cajigas.absence.sdPlugin/manifest.json` to `1.0.1.0`. Stream Deck
+requires a fourth version component, which this project sets to zero. Run
+`npm run check:version` to check the files before opening the PR.
 
 ### Release Process
 
-1. **Update version numbers**
-2. **Update CHANGELOG.md**
-3. **Test thoroughly**
-4. **Build release package**
+Merge the version bump and changelog into `main`, then tag the release commit:
 
 ```bash
-npm run release
+git tag -a v1.0.1 -m "Release v1.0.1"
+git push origin v1.0.1
 ```
 
-This creates: `com.cajigas.absence.streamDeckPlugin`
-
-5. **Create GitHub Release**
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-Upload the `.streamDeckPlugin` file to the release.
-
-6. **Update documentation**
-   - Update README with new version
-   - Note any breaking changes
+GitHub Actions checks that the tag matches the versions in the repository,
+runs the build, tests, and Stream Deck validation, and publishes the
+`.streamDeckPlugin` installer to GitHub Releases. Release tags use the
+`vMAJOR.MINOR.PATCH` format.
 
 ### Distribution
 
 **Methods:**
 1. **GitHub Releases** (recommended)
-   - Upload `.streamDeckPlugin` file
+   - GitHub Actions uploads the `.streamDeckPlugin` file
    - Users download and double-click
 
 2. **Elgato Marketplace** (future)

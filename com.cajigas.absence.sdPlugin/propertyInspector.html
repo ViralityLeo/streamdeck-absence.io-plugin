@@ -202,6 +202,7 @@
         let uuid = null;
         let actionInfo = {};
         let globalSettings = {};
+        let actionSettings = {};
         
         function connectElgatoStreamDeckSocket(inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
             uuid = inUUID;
@@ -231,16 +232,11 @@
                 console.log('[PI] Message received:', jsonObj.event);
                 
                 if (jsonObj.event === 'didReceiveSettings') {
-                    const settings = jsonObj.payload.settings;
-                    console.log('[PI] Settings received:', { ...settings, apiKey: settings.apiKey ? '***' : 'none' });
-                    updateUI(settings);
+                    actionSettings = jsonObj.payload.settings || {};
+                    updateUI();
                 } else if (jsonObj.event === 'didReceiveGlobalSettings') {
                     globalSettings = jsonObj.payload.settings || {};
-                    console.log('[PI] Global settings received:', { ...globalSettings, apiKey: globalSettings.apiKey ? '***' : 'none' });
-                    // Use global settings if local settings are empty
-                    if (!document.getElementById('userId').value && globalSettings.userId) {
-                        updateUI(globalSettings);
-                    }
+                    updateUI();
                 } else if (jsonObj.event === 'sendToPropertyInspector') {
                     handlePluginMessage(jsonObj.payload);
                 }
@@ -249,7 +245,6 @@
             function handlePluginMessage(payload) {
                 console.log('[PI] ========================================');
                 console.log('[PI] MESSAGE FROM PLUGIN');
-                console.log('[PI] Payload:', payload);
                 console.log('[PI] ========================================');
                 
                 if (payload.action === 'testResult') {
@@ -296,15 +291,15 @@
             }
         }
         
-        function updateUI(settings) {
-            console.log('[PI] Updating UI...');
-            
-            document.getElementById('userId').value = settings.userId || '';
-            document.getElementById('apiKey').value = settings.apiKey || '';
+        function updateUI() {
+            const settings = { ...globalSettings, ...actionSettings };
+            const credentials = globalSettings.apiKey ? globalSettings : actionSettings;
+            document.getElementById('userId').value = credentials.userId || '';
+            document.getElementById('apiKey').value = credentials.apiKey || '';
             document.getElementById('timezone').value = settings.timezone || 'Europe/Madrid';
             document.getElementById('workType').value = settings.workType || 'work';
         }
-        
+
         function getSettings() {
             return {
                 userId: document.getElementById('userId').value.trim(),
@@ -331,19 +326,21 @@
             console.log('[PI] Saving settings...');
             
             if (websocket && websocket.readyState === 1) {
-                // Save to current action
+                const { userId, apiKey, ...preferences } = settings;
+
+                // Action settings can be exported with a Stream Deck profile.
                 const context = actionInfo.context || uuid;
                 websocket.send(JSON.stringify({
                     event: 'setSettings',
                     context: context,
-                    payload: settings
+                    payload: preferences
                 }));
                 
                 // Save globally (for all actions)
                 websocket.send(JSON.stringify({
                     event: 'setGlobalSettings',
                     context: uuid,
-                    payload: settings
+                    payload: { userId, apiKey, ...preferences }
                 }));
                 
                 console.log('[PI] ✅ Settings saved successfully');
@@ -361,8 +358,6 @@
             
             console.log('[PI] ========================================');
             console.log('[PI] TEST BUTTON CLICKED');
-            console.log('[PI] User ID:', settings.userId || 'EMPTY');
-            console.log('[PI] API Key:', settings.apiKey ? 'PROVIDED' : 'EMPTY');
             console.log('[PI] ========================================');
             
             if (!settings.userId || !settings.apiKey) {
@@ -392,14 +387,6 @@
                         }
                     };
                     
-                    console.log('[PI] ═══════════════════════════════════════════');
-                    console.log('[PI] SENDING MESSAGE TO PLUGIN');
-                    console.log('[PI] actionInfo:', actionInfo);
-                    console.log('[PI] uuid:', uuid);
-                    console.log('[PI] context being used:', actionInfo.context || uuid);
-                    console.log('[PI] action being used:', actionInfo.action);
-                    console.log('[PI] Full message:', JSON.stringify(message, null, 2));
-                    console.log('[PI] ═══════════════════════════════════════════');
                     websocket.send(JSON.stringify(message));
                     
                     console.log('[PI] Test request sent, waiting for response...');

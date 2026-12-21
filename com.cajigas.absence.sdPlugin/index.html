@@ -107,7 +107,7 @@
                     if (response.ok) {
                         return { success: true, data: data };
                     } else {
-                        return { success: false, error: data.message || `HTTP ${response.status}` };
+                        return { success: false, error: `HTTP ${response.status}` };
                     }
                     
                 } catch (error) {
@@ -246,7 +246,9 @@
         let websocket = null;
         let pluginUUID = null;
         let globalSettings = {};
-        let contextSettings = new Map();
+        const contextSettings = new Map();
+        let globalSettingsLoaded = false;
+        let credentialMigrationPending = false;
         
         function connectElgatoStreamDeckSocket(inPort, inPluginUUID, inRegisterEvent, inInfo) {
             console.log('[Plugin] ════════════════════════════════════════');
@@ -284,18 +286,25 @@
                     console.log(`[Plugin] Event: ${event} | Action: ${action}`);
                     
                     if (event === 'willAppear' || event === 'didReceiveSettings') {
-                        if (payload.settings) {
-                            contextSettings.set(context, payload.settings);
-                        }
+                        contextSettings.set(context, payload.settings || {});
+                        migrateActionSettings();
                     }
-                    
+
+                    if (event === 'willDisappear') {
+                        contextSettings.delete(context);
+                    }
+
                     if (event === 'didReceiveGlobalSettings') {
-                        if (payload.settings) {
-                            globalSettings = payload.settings;
-                            console.log('[Plugin] 🌍 Global settings updated');
-                        }
+                        globalSettings = payload.settings || {};
+                        globalSettingsLoaded = true;
+                        credentialMigrationPending = false;
+                        migrateActionSettings();
                     }
-                    
+
+                    if (event === 'sendToPlugin' && payload.action === 'testCredentials') {
+                        await testInspectorCredentials(action, context, payload);
+                    }
+
                     if (event === 'keyDown') {
                         await handleKeyDown(action, context, payload);
                     }
@@ -318,20 +327,55 @@
         // EVENT HANDLERS
         // ============================================================
         
-        function getSettings(context) {
-            let settings = contextSettings.get(context) || {};
-            if (!settings.userId || !settings.apiKey) {
-                settings = globalSettings;
+        function migrateActionSettings() {
+            if (!globalSettingsLoaded || credentialMigrationPending) {
+                return;
             }
-            return settings;
+
+            if (!globalSettings.userId || !globalSettings.apiKey) {
+                const legacy = [...contextSettings.values()].find(settings => settings.userId && settings.apiKey);
+                if (legacy) {
+                    credentialMigrationPending = true;
+                    websocket.send(JSON.stringify({
+                        event: 'setGlobalSettings',
+                        context: pluginUUID,
+                        payload: { ...globalSettings, userId: legacy.userId, apiKey: legacy.apiKey }
+                    }));
+                    // Read back the secure copy before deleting legacy settings.
+                    websocket.send(JSON.stringify({ event: 'getGlobalSettings', context: pluginUUID }));
+                }
+                return;
+            }
+
+            for (const [context, settings] of contextSettings) {
+                if ('userId' in settings || 'apiKey' in settings) {
+                    const { userId, apiKey, ...preferences } = settings;
+                    contextSettings.set(context, preferences);
+                    websocket.send(JSON.stringify({ event: 'setSettings', context, payload: preferences }));
+                }
+            }
         }
-        
+
+        async function testInspectorCredentials(action, context, { userId, apiKey, timezone }) {
+            const api = new AbsenceAPI(userId, apiKey, timezone || 'Europe/Madrid');
+            const { success } = await api.getTodayTimespans();
+            websocket.send(JSON.stringify({
+                event: 'sendToPropertyInspector',
+                action,
+                context,
+                payload: {
+                    action: 'testResult',
+                    success,
+                    message: success ? 'Connection successful.' : 'Could not verify credentials with absence.io.'
+                }
+            }));
+        }
+
         async function handleKeyDown(action, context, payload) {
-            console.log(`[Plugin] 🔘 Button pressed: ${action}`);
-            
-            const settings = getSettings(context);
-            console.log('[Plugin] Settings:', { ...settings, apiKey: settings.apiKey ? '***' : 'none' });
-            
+            const { userId, apiKey, ...preferences } = contextSettings.get(context) || {};
+            const credentials = globalSettings.userId && globalSettings.apiKey ? globalSettings : { userId, apiKey };
+            const settings = { ...globalSettings, ...preferences, userId: credentials.userId, apiKey: credentials.apiKey };
+
             if (!settings.userId || !settings.apiKey) {
                 console.error('[Plugin] ❌ No credentials configured');
                 setTitle(context, 'Config!');
